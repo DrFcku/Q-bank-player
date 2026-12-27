@@ -1,0 +1,231 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Q bank player</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#252727"><link rel="icon" href="icon-192.png"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{--bg:#000;--card:#141414;--fg:#e4e4e4;--line:#2c2c2c;background:var(--bg);color:var(--fg);font:1.05rem/1.7 system-ui,sans-serif;max-width:820px;margin:auto;padding:0 20px 24px}
+body[data-t=soft]{--bg:#252727;--card:#313435;--line:#44484a}body[data-t=dark]{--bg:#16181d;--card:#22262e;--line:#3a404c}body[data-t=light]{--bg:#faf9f6;--card:#efeee9;--fg:#222;--line:#d5d3cc}
+[hidden]{display:none!important}button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid transparent;border-radius:10px;padding:13px 18px;margin:6px 0;max-width:100%}
+.w{display:block;width:100%;text-align:left}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}.sel{border-color:var(--ac)}.ok{border-color:#3fa66a}.no{border-color:#c9655a}
+img{max-width:100%;height:auto;display:block;margin:20px auto}.ex{background:var(--card);padding:12px 22px;border-radius:12px;margin:24px 0}.ex li{margin:8px 0}.ex li::marker{color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:10px}.grid button{padding:10px 0;margin:0}.mk{text-decoration:underline wavy #f59e0b}small{opacity:.7}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 0;opacity:.85}.menu{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;max-height:65vh;overflow:auto}.menu button{background:var(--bg)}
+.time{font-variant-numeric:tabular-nums}.top .row{margin:0}.calc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--bg);max-width:340px;margin:12vh auto;padding:14px;border-radius:14px}.calc input,.calc .close{grid-column:1/-1;min-width:0}.calc button{margin:0}
+.nav{display:flex;gap:14px;position:sticky;bottom:0;background:var(--bg);padding:12px 0}.nav button{flex:1;margin:0}
+.bar{position:sticky;top:0;height:5px;background:var(--line);z-index:2}.bar i{display:block;height:100%;background:var(--ac)}
+.dots{display:flex;gap:6px}.dots div{width:10px;height:10px;border-radius:5px;background:#777}.dots .g{background:#22c55e}.dots .r{background:#ef6b5a}.dots .now{outline:2px solid var(--ac)}
+.stem{font-size:1.18rem;font-weight:600;margin:10px 0 30px}.id{font-size:.75rem;opacity:.6}.rich b,.rich strong,h3{color:var(--ac)}.stem b,.stem strong{color:inherit}
+.opt{display:flex;gap:16px;align-items:center;width:100%;text-align:left;flex:1;padding:22px 18px;margin:8px 0}.opt b{width:1.2em;font-weight:400;opacity:.55}.opt span{flex:1}.out span{text-decoration:line-through;opacity:.4}
+.opt.ok{background:#16351f66}.opt.no{background:#3a181866}.row2{display:flex;gap:4px;align-items:center}.row2>button+button{background:none;opacity:.35;padding:10px}.main{border-color:var(--ac)}textarea{width:100%;box-sizing:border-box;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0}
+.zoom{position:fixed;inset:0;background:#000e;overflow:auto;z-index:9}.zoom img{margin:auto;max-width:100%}.zoom img.big{max-width:none;width:250%}
+@media print{body{--fg:#000;--line:#999;background:#fff;color:#000}.noprint{display:none}.rich b,.rich strong{color:#000}}
+.grid button{width:48px;padding:6px 0}.mk{text-decoration:underline wavy #f59e0b}small{opacity:.7}
+</style></head><body><div id="app">Loading</div>
+<script>
+const $=i=>document.getElementById(i),app=$('app');
+let db,bank=localStorage.qb_bank||'',A,Q,T,I=0,clock;
+const cfg=Object.assign({t:'black',p:4,n:1},JSON.parse(localStorage.qb_cfg||'{}'));
+if(!cfg.v){cfg.v=3;cfg.t='soft';localStorage.qb_cfg=JSON.stringify(cfg)}document.body.dataset.t=cfg.t;const size=()=>document.documentElement.style.fontSize=(cfg.z||100)+'%';size();const paint=()=>document.body.style.setProperty('--ac',cfg.a||'#62c7dc');paint();
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function clean(h){const d=new DOMParser().parseFromString(String(h||''),'text/html');d.querySelectorAll('script,iframe,object,embed,style,link,meta,form').forEach(e=>e.remove());d.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^(on|style$|bgcolor$|color$)/i.test(a.name)||/^\s*javascript:/i.test(a.value))e.removeAttribute(a.name)}));return d.body.innerHTML}
+const TAGS='(?:p|br|hr|table|thead|tbody|tfoot|tr|td|th|caption|colgroup|col|ul|ol|li|strong|b|em|i|u|s|div|span|h[1-6]|sub|sup|img|a|blockquote|pre|code|font|center)(?![a-zA-Z0-9])';
+function md(h){const tags=[];h=h.replace(/<\/p>\s*<p[^>]*>(?=\s*\|)|<br\s*\/?>(?=\s*\|)/gi,'\n').replace(/<p[^>]*>(?=\s*\|)/gi,'\n').replace(/\|\s*(<\/p>|<br\s*\/?>)/gi,'|\n');
+ h=h.replace(/<[^>]*>/g,t=>'\u0001'+(tags.push(t)-1)+'\u0001');
+ h=h.replace(/(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm,b=>{const r=b.trim().split('\n').map(l=>l.trim().slice(1,-1).split('|'));if(r.length<2)return b;
+  return '<table>'+r.filter(c=>!c.every(x=>/^\s*:?-+:?\s*$/.test(x))).map(c=>'<tr>'+c.map(x=>'<td>'+x.trim()+'</td>').join('')+'</tr>').join('')+'</table>\n'})
+ .replace(/^[ \t]*#{1,6}[ \t]+(.+)\n?/gm,'<h4>$1</h4>\n')
+ .replace(/(?:^[ \t]*[-*•][ \t]+.+(?:\n|$))+/gm,b=>'<ul>'+b.trim().split('\n').map(l=>'<li>'+l.replace(/^[ \t]*[-*•][ \t]+/,'')+'</li>').join('')+'</ul>\n')
+ .replace(/\*\*(?!\s)([^\n]+?)\*\*/g,'<b>$1</b>').replace(/(^|[^\w_])__(?![\s_])([^\n_]+?)__(?![\w_])/g,'$1<b>$2</b>')
+ .replace(/(^|[^\w*])\*(?![\s*])([^*\n]*?[^\s*])\*(?![\w*])/g,'$1<b>$2</b>').replace(/`([^`\n]+)`/g,'<code>$1</code>');
+ h=h.replace(/(<\/(?:table|h4|ul)>)\n/g,'$1');
+ return h.replace(/\u0001(\d+)\u0001/g,(m,i)=>tags[i])}
+function rich(v){let h=String(v??'');
+ h=h.replace(new RegExp('&amp;(?=lt;/?'+TAGS+')','gi'),'&').replace(/&amp;(?=gt;)/g,'&');
+ h=h.replace(new RegExp('&lt;(/?'+TAGS+'[\\s\\S]*?)&gt;','gi'),(m,t)=>'<'+t.replace(/&quot;|&#34;/g,'"').replace(/&#39;/g,"'")+'>');
+ const html=new RegExp('</?'+TAGS+'[^<>]*>','i').test(h);h=md(h);return html?h:h.replace(/\n/g,'<br>')}
+const fmt=v=>clean(rich(v));
+const stem=q=>/<\/?[a-z]|&lt;\/?[a-z]/i.test(q.text||'')?q.text:q.raw_text||q.text;
+const req=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});
+const st=(s,m)=>db.transaction(s,m).objectStore(s);
+const get=(s,k)=>req(st(s).get(k)),put=(s,v,k)=>req(st(s,'readwrite').put(v,k)),del=(s,k)=>req(st(s,'readwrite').delete(k));
+const all=(s,r)=>req(st(s).getAll(r)),range=b=>IDBKeyRange.bound([b],[b,[]]);
+const btn=(t,f,c='')=>{const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=f;return b};
+const el=(h,c='')=>{const d=document.createElement('div');d.innerHTML=h;d.className=c;return d};
+const row=(...x)=>{const d=el('','row');d.append(...x);return d};
+function screen(...x){clearInterval(clock);app.replaceChildren(...x);scrollTo(0,0)}
+
+function objAt(s,at){const re=/["\\{}]/g;re.lastIndex=at;let m,d=0,q=false;while((m=re.exec(s))){const c=m[0];if(q){if(c=='\\')re.lastIndex++;else if(c=='"')q=false}else if(c=='"')q=true;else if(c=='{')d++;else if(c=='}'&&!--d){try{return JSON.parse(s.slice(at,m.index+1))}catch{return{}}}}return{}}
+function walk(n,path,out){(n.tests||[]).forEach(t=>out[t.id]=path);(n.folders||[]).forEach(f=>walk(f,[...path,String(f.name||f.title||'Folder')],out))}
+let dir=[];
+async function importFile(f){
+ const name=f.name,msg=el('Reading file');screen(msg);
+ await navigator.storage?.persist?.();
+ await del('list',range(name));await del('tests',range(name));await del('banks',name);
+ const dec=new TextDecoder(),ids={},paths={};let buf='',pos=0,depth=0,str=false,found=false,done=false,count=0,total=0;
+ for(let o=0;o<f.size&&!done;o+=4194304){
+  buf+=dec.decode(await f.slice(o,o+4194304).arrayBuffer(),{stream:true});
+  if(!found){const m=/const TESTS_LIST\s*=\s*\[(?=\s*\{)/.exec(buf);if(!m){buf=buf.slice(-200);continue}const tm=/const FOLDER_TREE\s*=\s*(?=\{)/.exec(buf);if(tm)walk(objAt(buf,tm.index+tm[0].length),[],paths);buf=buf.slice(m.index+m[0].length);found=true}
+  const re=/["\\{}\]]/g,out=[];re.lastIndex=pos;let m,start=0;
+  while((m=re.exec(buf))){const c=m[0];
+   if(str){if(c=='\\')re.lastIndex++;else if(c=='"')str=false}
+   else if(c=='"')str=true;
+   else if(c=='{'){if(!depth++)start=m.index}
+   else if(c=='}'){if(!--depth)out.push(buf.slice(start,m.index+1))}
+   else if(c==']'&&!depth){done=true;break}
+   pos=re.lastIndex}
+  for(const s of out){const t=JSON.parse(s),q=t.questions||[];let id=String(t.id||t.title||count);if(ids[id])id+='_'+count;ids[id]=1;
+   await put('tests',q,[name,count]);await put('list',{i:count,id,path:(paths[t.id]?.length?paths[t.id]:t.path)||[],title:t.title||id,n:q.length,min:t.duration||q.length},[name,count]);count++;total+=q.length}
+  const cut=depth?start:buf.length;buf=buf.slice(cut);pos=Math.max(0,pos-cut,depth?0:pos-cut);if(!depth)pos=Math.max(0,pos);
+  msg.textContent=`Adding ${name}: ${Math.min(100,Math.round((o+4194304)/f.size*100))}%, ${count} tests, ${total} questions. Keep this page open.`
+ }
+ if(!count)throw Error('No tests found in this file');
+ await put('banks',{name,count,total},name);bank=localStorage.qb_bank=name;home()
+}
+
+async function home(){
+ const banks=await all('banks');if(!banks.some(b=>b.name==bank))bank=banks[0]?.name||'';
+ const file=document.createElement('input');file.type='file';file.accept='.html,text/html';
+ file.onchange=()=>importFile(file.files[0]).catch(e=>screen(el(esc('Could not add the file: '+(e.message||e.name))),btn('Back',home)));
+ const top=[el('<h2>Q bank player</h2>'),el('Add a q bank file'),file];
+ if(!bank)return screen(...top);
+ const s=document.createElement('select');banks.forEach(b=>s.add(new Option(`${b.name} (${b.total})`,b.name,false,b.name==bank)));
+ s.onchange=()=>{dir=[];bank=localStorage.qb_bank=s.value;home()};
+ const find=document.createElement('input');find.placeholder='Search tests by name';find.className='w';
+ const out=el(''),list=await all('list',range(bank));
+ const draw=()=>{const words=find.value.toLowerCase().split(/\s+/).filter(Boolean),card=t=>btn(`${t.title} (${t.n})`,()=>testView(t),'w');
+  if(words.length)return out.replaceChildren(...list.filter(t=>words.every(w=>[...(t.path||[]),t.title].join(' ').toLowerCase().includes(w))).map(card));
+  const inside=list.filter(t=>dir.every((d,k)=>(t.path||[])[k]===d)),folders={};
+  inside.forEach(t=>{const n=(t.path||[])[dir.length];if(n!=null)folders[n]=(folders[n]||0)+1});
+  out.replaceChildren(...(dir.length?[el(esc(dir.join(' / '))),btn('⬆ Up one folder',()=>{dir.pop();draw()},'w')]:[]),
+   ...Object.keys(folders).map(n=>btn(`📁 ${n} (${folders[n]} tests)`,()=>{dir.push(n);draw()},'w')),...inside.filter(t=>(t.path||[]).length==dir.length).map(card))};
+ find.oninput=draw;draw();
+ const hist=el(''),past=(await all('att')).filter(a=>banks.some(b=>b.name==a.bank)).reverse();
+ let shown=5;const drawHist=async()=>{const rows=[];for(const a of past.slice(0,shown)){const t=a.refs?{title:a.title}:(await all('list',range(a.bank))).find(x=>x.id==a.test);if(!t)continue;
+  rows.push(row(btn(`${t.title}: ${a.mode}, ${a.done?'score '+a.score:'resume at Q'+(a.cur+1)} (${new Date(a.id).toLocaleDateString()})`,()=>{bank=localStorage.qb_bank=a.bank;T=a.refs?null:t;open(a)}),
+   btn('Erase',async()=>{if(confirm('Erase this attempt?')){await del('att',a.id);home()}})))}
+  if(past.length>shown)rows.push(btn(`Show all ${past.length} attempts`,()=>{shown=past.length;drawHist()}));
+  hist.replaceChildren(el('<h3>History</h3>'+(past.length?'':'No attempts yet.')),...rows)};
+ await drawHist();
+ screen(...top,searchBox(),hist,el('<h3>Your q banks</h3>'),s,row(btn('Review and custom tests',custom,'main'),btn('Remove this q bank',removeBank),btn('Settings',settings)),find,out)
+}
+async function wipe(match){for(const a of await all('att'))if(match(a))await del('att',a.id)}
+async function removeBank(){if(!confirm('Remove '+bank+' from the player?'))return;
+ if(confirm('Also erase its history?\nOK erases it. Cancel keeps it.'))await wipe(a=>a.bank==bank);
+ await del('notes',range(bank));await del('rev',range(bank));await del('list',range(bank));await del('tests',range(bank));await del('banks',bank);home()}
+
+async function testView(t){
+ T=t;const past=(await all('att')).filter(a=>a.bank==bank&&a.test==t.id).reverse();
+ screen(btn('Back',home),el(`<h3>${esc(t.title)}</h3>${t.n} questions, ${t.min} minutes`),
+  row(btn('Start practice',()=>start('practice')),btn('Start exam',()=>start('exam'))),
+  row(btn('PDF: questions',()=>printTest(false)),btn('PDF: with answers',()=>printTest(true)),btn('Export to AnkiDroid',anki)),
+  ...past.map(a=>row(btn(`${a.mode}, ${new Date(a.id).toLocaleString()}: ${a.done?'score '+a.score:'resume at Q'+(a.cur+1)}`,()=>open(a)),
+   btn('Erase',async()=>{if(confirm('Erase this attempt?')){await del('att',a.id);testView(t)}}))),
+  past.length?btn('Erase all history of this test',async()=>{if(confirm('Erase every attempt of this test?')){await wipe(a=>a.bank==bank&&a.test==t.id);await del('rev',IDBKeyRange.bound([bank,t.i],[bank,t.i,[]]));testView(t)}}):'')
+}
+function start(mode){open({id:Date.now(),bank,test:T.id,ti:T.i,title:T.title,mode,ans:{},mark:{},cur:0,left:T.min*60,done:false},true)}
+async function open(a,fresh){A=a;Q=a.refs?[]:await get('tests',[bank,T.i]);if(a.refs)Q=await load(a.refs);A.ti??=T?.i;if(fresh)await save();I=a.cur;show();}
+const save=()=>A.peek?null:put('att',A);
+const SEC=36,SS=2520/36,GAP=[1,3,7,14],day=864e5;
+const nsec=()=>Math.ceil(Q.length/SEC),bounds=()=>A.mode=='exam'?[A.sec*SEC,Math.min(Q.length,(A.sec+1)*SEC)]:[0,Q.length];
+const ref=i=>A.refs?A.refs[i]:[A.ti,i],key=i=>[A.bank,...ref(i)];
+const plain=h=>String(h||'').replace(/[\u200b-\u200d\ufeff]/g,'').replace(/<[^>]*>/g,' ').toLowerCase();
+function result(){let c=0,w=0;Q.forEach((q,i)=>{const x=A.ans[i];if(x!=null)q.options[x]?.correct?c++:w++});return{c,w,u:Q.length-c-w,score:c*cfg.p-w*cfg.n}}
+async function track(i){const x=A.ans[i];if(x==null||A.peek)return;const old=await get('rev',key(i)),base=old?.att==A.id?old.base:old?.box??-1;
+ const ok=!!Q[i].options[x]?.correct,g=!!A.g[i];let box=-1;if(!ok||g)box=0;else if(base>=0)box=base+1;
+ await put('rev',{att:A.id,base,box,ok,g,m:!!A.mark[i],due:box>=0&&box<4?Date.now()+GAP[box]*day:0},key(i))}
+async function finish(){A.done=true;Object.assign(A,result());I=0;await save();if(A.mode=='exam')for(let i=0;i<Q.length;i++)await track(i);show()}
+function nextSec(){if(A.sec>=nsec()-1)return finish();A.sec++;A.used=0;I=A.sec*SEC;save();show()}
+function zoom(src){const d=el('','zoom'),m=new Image();m.src=src;d.append(m);d.onclick=e=>{e.target==m?m.classList.toggle('big'):d.remove()};document.body.append(d)}
+const imgs=a=>[...new Set(a||[])].map(u=>`<img src="${esc(u)}" alt="Image (needs internet)">`).join('');
+async function show(){
+ A.g||={};A.x||={};A.t||={};A.sec||=0;A.used||=0;A.ti??=T?.i;
+ const exam=A.mode=='exam'&&!A.done,[lo,hi]=bounds();if(exam&&(I<lo||I>=hi))I=lo;
+ const q=Q[I],x=A.ans[I],reveal=A.done||(A.mode=='practice'&&(x!=null||(cfg.auto!==false&&(A.t[I]||0)>=60)));if(!A.done)A.cur=I;
+ const note=await get('notes',key(I));
+ const bar=el('<i></i>','bar'),info=el(''),time=el('','time'),lim=Math.round((hi-lo)*SS);
+ const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+ const tick=()=>{const t=A.t[I]||0;bar.firstChild.style.width=(A.done?0:Math.max(0,100-100*(exam?A.used/lim:t/60)))+'%';
+  info.textContent=`${I+1}/${Q.length}`+(A.done?`  Score ${A.score}: ${A.c} right, ${A.w} wrong, ${A.u} skipped`:exam?`  Section ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[A.sec]||A.sec+1}`:'');
+  const sec=exam?A.used:t;time.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')};
+ const body=el(clean(qno(num(I),stem(q)))+imgs(q.question_images),'rich stem');
+ const opts=q.options.map((o,k)=>{const cls=reveal&&o.correct?'ok':reveal&&x===k?'no':x===k?'sel':'';
+  const b=btn('',async()=>{if(A.done||(A.mode=='practice'&&reveal))return;if(x===k)delete A.ans[I];else A.ans[I]=k;await save();if(A.mode=='practice')await track(I);show()},'opt '+cls+((A.x[I]||{})[k]?' out':''));
+  b.innerHTML=`<b>${esc(o.label)}</b><span>${fmt(o.text)}</span>`+(cls=='ok'?'✓':cls=='no'?'✗':'');
+  const s=btn('✕',()=>{(A.x[I]||={})[k]^=1;save();show()});return reveal?b:row2(b,s)});
+ const grid=el('','grid');grid.hidden=true;
+ for(let i=lo;i<(exam?hi:Q.length);i++){const y=A.ans[i];grid.append(btn(i+1,()=>go(i),(y==null?'':A.done||A.mode=='practice'?(Q[i].options[y]?.correct?'ok':'no'):'sel')+(A.mark[i]?' mk':'')))}
+ const go=n=>{I=Math.max(exam?lo:0,Math.min((exam?hi:Q.length)-1,n));if(!A.done)save();show()};
+ const flag=(o,a,b)=>btn(o[I]?b:a,async()=>{o[I]=!o[I];await save();if(reveal)await track(I);show()},o[I]?'sel':'');
+ const menu=el('','menu');menu.hidden=true;
+ const parts=[bar,el('','top'),menu,el('ID: '+esc(q.id),'id'),body,...opts,
+  row(flag(A.mark,'Mark','Marked'),flag(A.g,'Guessed?','Guessed'))];
+ parts[1].append(info,row(time,btn('☰',()=>menu.hidden=!menu.hidden)));
+ if(reveal)parts.push(el('<h3>Explanation</h3>'+fmt(q.explanation)+imgs(q.explanation_images)+(q.audio?`<audio controls src="${esc(q.audio)}"></audio>`:'')+(q.video?`<a href="${esc(q.video)}" target="_blank">Open video</a>`:''),'ex rich'));
+ const n=document.createElement('textarea');n.placeholder='Your note';n.value=note||'';n.oninput=()=>put('notes',n.value,key(I));
+ const submit=()=>{if(confirm(`Submit the whole test? ${result().u} unanswered.`))finish()};
+ const end=A.done?'':btn(exam?'Submit test':'Submit',submit,'main');
+ const early=exam&&cfg.early&&A.sec<nsec()-1?btn('Finish section',()=>{if(confirm('You cannot return to this section. Continue?'))nextSec()}):'';
+ const nav=row(btn('Previous',()=>go(I-1)),btn('Next',()=>go(I+1),'main'));nav.className='nav';parts.push(n,nav);
+ menu.append(row(end,early,btn('Calculator',calc),btn('Exit',()=>T&&!A.refs?testView(T):home())));
+ if(A.done||A.mode=='practice')menu.append(row(btn('PDF with my answers',()=>sheet(A.title||'Results',Q,true,true,show)),btn('Results to AnkiDroid',()=>ankiFile(A.title||'Results',Q,true))));
+ menu.append(grid);grid.hidden=false;
+ const at=A.id+':'+I,y=scrollY,same=app.dataset.q==at;screen(...parts);app.dataset.q=at;if(same)scrollTo(0,y);
+ app.querySelectorAll('.rich img').forEach(m=>m.onclick=()=>zoom(m.src));tick();
+ if(!A.done)clock=setInterval(()=>{if(document.hidden)return;A.t[I]=(A.t[I]||0)+1;if(exam&&++A.used>=lim)return nextSec();if(!exam&&!reveal&&cfg.auto!==false&&A.t[I]>=60){save();return show()}tick();save()},1000)
+}
+const row2=(a,b)=>{const d=row(a,b);d.className='row2';return d};
+async function collect(kind,word,max){const out=[],list=await all('list',range(bank));
+ const keys=await req(st('rev').getAllKeys(range(bank))),recs=await all('rev',range(bank)),R=new Map(keys.map((k,j)=>[k[1]+'.'+k[2],recs[j]]));
+ const test={due:r=>r?.due&&r.due<=Date.now(),wrong:r=>r&&!r.ok,guessed:r=>r?.g,marked:r=>r?.m,unattempted:r=>!r,all:()=>1}[kind];
+ const order=kind=='all'||kind=='unattempted'?list.sort(()=>Math.random()-.5):list,words=plain(word).split(/\s+/).filter(Boolean);
+ for(const t of order){(await get('tests',[bank,t.i])).forEach((q,k)=>{if(!test(R.get(t.i+'.'+k)))return;
+   if(words.length){const s=plain([q.id,q.raw_text||q.text,...q.options.map(o=>o.text),q.explanation].join(' '));if(!words.every(w=>s.includes(w)))return}out.push([t.i,k])});
+  if(out.length>=max)break}
+ return out.sort(()=>Math.random()-.5).slice(0,max)}
+async function load(refs){const c={},out=[];for(const [i,k] of refs){c[i]||=await get('tests',[bank,i]);out.push(c[i][k])}return out}
+let sq='',hits=[];
+function searchBox(){const w=document.createElement('input');w.placeholder='Search questions in all q banks';w.className='w';w.value=sq;const out=el('');
+ const draw=()=>out.replaceChildren(...hits.map(h=>btn(h.label,()=>{bank=h.bank;T=null;open({id:Date.now(),bank,refs:[[h.i,h.k]],title:'Search result',mode:'practice',peek:true,ans:{},mark:{},cur:0,done:false},true)},'w')));
+ const go=async()=>{const words=plain(w.value).split(/\s+/).filter(Boolean);if(!words.length)return;sq=w.value;hits=[];
+  const found=[];for(const b of await all('banks'))for(const t of await all('list',range(b.name))){if(found.length>=50)break;out.textContent='Searching '+t.title;
+   (await get('tests',[b.name,t.i])).forEach((q,k)=>{const text=q.raw_text||q.text,h=plain([q.id,text,...q.options.map(o=>o.text),q.explanation].join(' '));
+    if(found.length<50&&words.every(x=>h.includes(x)))found.push({bank:b.name,i:t.i,k,label:`${q.id}: ${plain(rich(text)).slice(0,90)} (${t.title}, ${b.name})`})})}
+  hits=found;draw();if(!hits.length)out.textContent='No matching questions.';else if(hits.length==50)out.append(el('Showing the first 50. Add more words to narrow.'))};
+ w.onkeydown=e=>{if(e.key=='Enter')go()};draw();const d=el('');d.append(w,btn('Search',go),out);return d}
+function calc(){const d=el('','zoom'),box=el('','calc'),v=document.createElement('input');v.readOnly=true;box.append(v);
+ ['C','(',')','⌫','7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+'].forEach(k=>box.append(btn(k,()=>{
+  if(k=='C')v.value='';else if(k=='⌫')v.value=v.value.slice(0,-1);else if(k=='='){try{if(/^[\d+\-*/.() ]+$/.test(v.value))v.value=String(+Function('return '+v.value)().toFixed(6))}catch{v.value='Error'}}else v.value=(v.value=='Error'?'':v.value)+k})));
+ box.append(btn('Close',()=>d.remove(),'close'));d.append(box);document.body.append(d)}
+function custom(){const k=document.createElement('select');[['due','Due for review'],['wrong','Wrong'],['guessed','Guessed'],['marked','Marked'],['unattempted','Unattempted'],['all','Any question']].forEach(a=>k.add(new Option(a[1],a[0])));
+ const w=document.createElement('input');w.placeholder='Keyword (optional)';const n=document.createElement('input');n.type='number';n.value=36;const m=el('');
+ const run=async mode=>{m.textContent='Searching';const refs=await collect(k.value,w.value,Math.max(1,+n.value||36));if(!refs.length){m.textContent='No matching questions.';return}
+  T=null;open({id:Date.now(),bank,test:'custom',title:'Custom: '+(w.value||k.value),refs,mode,ans:{},mark:{},cur:0,done:false},true)};
+ screen(btn('Back',home),el('<h3>Review and custom tests</h3>Questions from'),k,w,el('How many'),n,row(btn('Start practice',()=>run('practice'),'main'),btn('Start exam',()=>run('exam'))),m)}
+const qno=(n,h)=>rich(h).replace(/^(\s*<(?:p|div)\b[^>]*>)?/i,(m,t)=>(t||'')+'Q'+n+'. ');
+const num=i=>A.refs?A.refs[i][1]+1:i+1,pick=(q,x)=>q.options[x]?`${q.options[x].label}. ${rich(q.options[x].text)}`:'';
+function sheet(title,qs,ans,mine,back){screen(el(`<h2>${esc(title)}</h2>`+qs.map((q,i)=>`<div class="rich">${clean(qno(mine?num(i):i+1,stem(q)))}${imgs(q.question_images)}${q.options.map(o=>`<div>${esc(o.label)}. ${fmt(o.text)}${ans&&o.correct?' <b>✓</b>':''}</div>`).join('')}${mine?`<p><b>Your Answer:</b> ${clean(pick(q,A.ans[i]))}</p>`:''}${ans?`<p><b>Correct answer:</b> ${clean(pick(q,q.options.findIndex(o=>o.correct)))}</p>${fmt(q.explanation)}${imgs(q.explanation_images)}`:''}<hr></div>`).join('')));
+ app.prepend(btn('Back',back,'noprint'),btn('Print or save as PDF',()=>print(),'noprint'),el('Wait for images to load before printing.','noprint'))}
+async function printTest(ans){sheet(T.title,await get('tests',[bank,T.i]),ans,false,()=>testView(T))}
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
+function ankiFile(title,qs,mine){const f=s=>'"'+String(s??'').replace(/[\t\r\n]+/g,' ').replace(/"/g,'""')+'"';
+ download(title+(mine?'_results':'')+'.tsv','#separator:tab\n#html:true\n'+(mine?'#tags column:19\n':'')+qs.map((q,i)=>{const c=q.options.findIndex(o=>o.correct),x=mine?A.ans[i]:null,o=Array.from({length:8},(_,k)=>q.options[k]?rich(q.options[k].text):'');
+  const row=[qno(mine?num(i):i+1,stem(q))+imgs(q.question_images),q.id,...o,o[c],rich(q.explanation)+imgs(q.explanation_images),[].concat(q.references||q.reference||q.refs||[],mine?'Your answer: '+(pick(q,x)||'Not attempted'):[]).join('<br>'),c,q.audio,q.video,'',''];
+  if(mine)row.push(x==null?'UNATTEMPTED_GT':q.options[x]?.correct?'CORRECT_GT':'WRONG_GT');return row.map(f).join('\t')}).join('\n'))}
+async function anki(){ankiFile(T.title,await get('tests',[bank,T.i]))}
+async function backup(){const d={cfg};for(const s of['att','rev','notes'])d[s]={k:await req(st(s).getAllKeys()),v:await all(s)};download('qbank_backup.json',JSON.stringify(d))}
+async function restore(file){const d=JSON.parse(await file.text());for(const s of['att','rev','notes'])for(let i=0;i<d[s].v.length;i++)await put(s,d[s].v[i],s=='att'?undefined:d[s].k[i]);alert('Restored');home()}
+function settings(){
+ const s=document.createElement('select');['soft','black','dark','light'].forEach(v=>s.add(new Option(v,v,false,v==cfg.t)));
+ const num=v=>{const i=document.createElement('input');i.type='number';i.step='any';i.min=0;i.value=v;return i},p=num(cfg.p),n=num(cfg.n);
+ const keep=()=>{cfg.t=document.body.dataset.t=s.value;cfg.p=+p.value;cfg.n=+n.value;localStorage.qb_cfg=JSON.stringify(cfg)};
+ s.onchange=p.onchange=n.onchange=keep;
+ const ac=document.createElement('input');ac.type='color';ac.value=cfg.a||'#62c7dc';ac.oninput=()=>{cfg.a=ac.value;localStorage.qb_cfg=JSON.stringify(cfg);paint()};
+const zs=document.createElement('select');[90,100,115,130].forEach(v=>zs.add(new Option(v+'%',v,false,v==(cfg.z||100))));zs.onchange=()=>{cfg.z=+zs.value;localStorage.qb_cfg=JSON.stringify(cfg);size()};
+ const er=btn('Early section finish: '+(cfg.early?'on':'off'),()=>{cfg.early=!cfg.early;localStorage.qb_cfg=JSON.stringify(cfg);settings()});
+ const rf=document.createElement('input');rf.type='file';rf.accept='.json';rf.onchange=()=>restore(rf.files[0]).catch(()=>alert('Not a valid backup'));
+ screen(btn('Back',home),btn('Show answer after 1 minute in practice: '+(cfg.auto!==false?'on':'off'),()=>{cfg.auto=cfg.auto===false;localStorage.qb_cfg=JSON.stringify(cfg);settings()}),el('Theme'),s,el('Accent color'),ac,el('Text size'),zs,er,row(btn('Back up history and notes',backup)),el('Restore a backup'),rf,el('Marks for a correct answer'),p,el('Marks taken off for a wrong answer'),n,
+  row(btn('Erase history of this q bank',async()=>{if(confirm('Erase all history of '+bank+'?')){await wipe(a=>a.bank==bank);await del('rev',range(bank))}}),
+  btn('Erase all history',async()=>{if(confirm('Erase history of every q bank?')){await wipe(()=>true);await req(st('rev','readwrite').clear())}})))
+}
+if(location.protocol.startsWith('http'))navigator.serviceWorker?.register('sw.js');
+const o=indexedDB.open('qbank_player',2);
+o.onupgradeneeded=()=>{const d=o.result;['banks','list','tests','rev','notes','att'].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n,n=='att'?{keyPath:'id'}:undefined)})};
+o.onsuccess=()=>{db=o.result;home()};o.onerror=()=>app.textContent='Storage is blocked in this browser.';
+</script></body></html>
